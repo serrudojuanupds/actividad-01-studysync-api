@@ -1,5 +1,6 @@
 const prisma = require("../config/prisma");
 const { verificarToken } = require("../utils/jwt");
+const { tokenEstaEnBlacklist } = require("../auth/tokenBlacklist");
 
 const autenticarToken = async (req, res, next) => {
   try {
@@ -20,6 +21,15 @@ const autenticarToken = async (req, res, next) => {
     }
 
     const token = authHeader.split(" ")[1];
+
+    const estaBloqueado = await tokenEstaEnBlacklist(token);
+
+    if (estaBloqueado) {
+    return res.status(401).json({
+        error: true,
+        mensaje: "Token inválido por cierre de sesión"
+    });
+    }
 
     const payload = verificarToken(token);
 

@@ -27,7 +27,21 @@ const verificarToken = (token) => {
   return jwt.verify(token, secret);
 };
 
+const obtenerExpiracionToken = (token) => {
+  const decoded = jwt.decode(token);
+
+  if (!decoded || !decoded.exp) {
+    return 3600;
+  }
+
+  const ahora = Math.floor(Date.now() / 1000);
+  const segundosRestantes = decoded.exp - ahora;
+
+  return segundosRestantes > 0 ? segundosRestantes : 1;
+};
+
 module.exports = {
   generarToken,
-  verificarToken
+  verificarToken,
+  obtenerExpiracionToken
 };

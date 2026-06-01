@@ -1,6 +1,9 @@
 const bcrypt = require("bcryptjs");
 const prisma = require("../config/prisma");
 const { generarToken } = require("../utils/jwt");
+const { obtenerExpiracionToken } = require("../utils/jwt");
+const { agregarTokenABlacklist } = require("../auth/tokenBlacklist");
+
 
 const validarEmail = (email) => {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
@@ -138,9 +141,31 @@ const obtenerPerfil = async (req, res) => {
     data: req.usuario
   });
 };
+const cerrarSesion = async (req, res) => {
+  try {
+    const token = req.token;
+
+    const segundosRestantes = obtenerExpiracionToken(token);
+
+    await agregarTokenABlacklist(token, segundosRestantes);
+
+    res.status(200).json({
+      error: false,
+      mensaje: "Sesión cerrada correctamente. Token invalidado."
+    });
+  } catch (error) {
+    res.status(500).json({
+      error: true,
+      mensaje: "Error al cerrar sesión",
+      detalle: error.message
+    });
+  }
+};
+
 
 module.exports = {
   registrarUsuario,
   iniciarSesion,
-  obtenerPerfil
+  obtenerPerfil,
+  cerrarSesion
 };
