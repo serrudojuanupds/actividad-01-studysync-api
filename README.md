@@ -1344,3 +1344,519 @@ La Actividad 03 permitió evolucionar StudySync API hacia una arquitectura más 
 La API ya no depende de datos en memoria, sino que utiliza Supabase PostgreSQL para almacenar la información de forma persistente. Prisma ORM permite trabajar con la base de datos mediante modelos y métodos de consulta. Redis se utiliza tanto para eventos Pub/Sub como para caché, lo que mejora la comunicación y el rendimiento del sistema.
 
 Con esta integración, StudySync API cuenta con una base de datos en la nube, comunicación asíncrona, invalidación de caché, documentación interactiva, despliegue en Render y pruebas automatizadas. Esto permite demostrar una arquitectura más completa, persistente, documentada y preparada para un entorno backend real.
+
+---
+
+# Actividad 04 - JWT, Swagger y Seguridad
+
+## Descripción general
+
+En la Actividad 04 se incorporó autenticación y seguridad a la API REST de **StudySync** utilizando **JWT**, protección de rutas privadas, documentación Swagger con autorización Bearer Token y medidas adicionales de seguridad.
+
+El objetivo principal fue permitir que solo usuarios registrados y autenticados puedan acceder a los endpoints privados de sesiones.
+
+Además, se implementó cierre de sesión seguro mediante una **blacklist de tokens en Redis**, lo que permite invalidar tokens JWT antes de que expiren.
+
+---
+
+## Objetivo de la actividad
+
+Implementar autenticación y seguridad en la API REST, integrando:
+
+```txt
+JWT → Autenticación de usuarios
+bcrypt → Hash seguro de contraseñas
+Middleware → Protección de rutas privadas
+Redis → Blacklist de tokens
+Swagger → Documentación con Bearer Token
+Helmet + CORS + Rate Limiting → Seguridad adicional
+```
+
+---
+
+## Tecnologías utilizadas
+
+| Tecnología | Uso dentro del proyecto |
+|---|---|
+| JSON Web Token | Generación y validación de tokens de autenticación. |
+| bcryptjs | Hash seguro de contraseñas. |
+| Prisma ORM | Consulta de usuarios en Supabase PostgreSQL. |
+| Supabase PostgreSQL | Almacenamiento de usuarios y sesiones. |
+| Redis | Blacklist de tokens cerrados e invalidados. |
+| Swagger | Documentación interactiva con Bearer Auth. |
+| Helmet | Agrega headers de seguridad HTTP. |
+| CORS | Controla el acceso externo a la API. |
+| Express Rate Limit | Limita solicitudes repetidas. |
+| Jest + Supertest | Pruebas automatizadas con JWT. |
+
+---
+
+## Modelo Usuario actualizado
+
+Para implementar autenticación, el modelo `Usuario` fue actualizado agregando el campo `passwordHash`.
+
+```prisma
+model Usuario {
+  id           Int      @id @default(autoincrement())
+  nombre       String
+  email        String   @unique
+  passwordHash String
+  sesiones     Sesion[]
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([email])
+}
+```
+
+El campo `passwordHash` almacena la contraseña de forma segura, después de aplicar hash con `bcryptjs`.
+
+---
+
+## ¿Qué es JWT?
+
+JWT significa **JSON Web Token**.
+
+Es un estándar utilizado para autenticar usuarios mediante tokens. Cuando un usuario inicia sesión correctamente, el servidor genera un token firmado. Luego, el cliente debe enviar ese token en cada solicitud privada.
+
+Formato utilizado:
+
+```txt
+Authorization: Bearer TOKEN
+```
+
+---
+
+## Flujo de autenticación
+
+```txt
+Usuario se registra
+        ↓
+La contraseña se guarda con hash bcrypt
+        ↓
+Usuario inicia sesión
+        ↓
+La API genera un token JWT
+        ↓
+El cliente envía el token como Bearer Token
+        ↓
+El middleware valida el token
+        ↓
+La API permite acceder a rutas privadas
+```
+
+---
+
+## Endpoints de autenticación
+
+| Método | Endpoint | Función | Requiere token |
+|---|---|---|---|
+| `POST` | `/auth/register` | Registra un nuevo usuario. | No |
+| `POST` | `/auth/login` | Inicia sesión y genera JWT. | No |
+| `GET` | `/auth/me` | Devuelve el usuario autenticado. | Sí |
+| `POST` | `/auth/logout` | Cierra sesión e invalida el token. | Sí |
+
+---
+
+## Registro de usuario
+
+Endpoint:
+
+```txt
+POST /auth/register
+```
+
+Body:
+
+```json
+{
+  "nombre": "Usuario Demo",
+  "email": "demo@test.com",
+  "password": "123456"
+}
+```
+
+Respuesta esperada:
+
+```json
+{
+  "error": false,
+  "mensaje": "Usuario registrado correctamente",
+  "data": {
+    "id": 1,
+    "nombre": "Usuario Demo",
+    "email": "demo@test.com"
+  }
+}
+```
+
+---
+
+## Inicio de sesión
+
+Endpoint:
+
+```txt
+POST /auth/login
+```
+
+Body:
+
+```json
+{
+  "email": "demo@test.com",
+  "password": "123456"
+}
+```
+
+Respuesta esperada:
+
+```json
+{
+  "error": false,
+  "mensaje": "Login correcto",
+  "token": "TOKEN_JWT",
+  "usuario": {
+    "id": 1,
+    "nombre": "Usuario Demo",
+    "email": "demo@test.com"
+  }
+}
+```
+
+---
+
+## Protección de rutas privadas
+
+Las rutas de sesiones fueron protegidas con middleware JWT.
+
+Antes se podía acceder directamente a:
+
+```txt
+GET /api/sesiones
+```
+
+Ahora se requiere enviar el token:
+
+```txt
+Authorization: Bearer TOKEN_JWT
+```
+
+Si no se envía token, la API responde:
+
+```json
+{
+  "error": true,
+  "mensaje": "Token no proporcionado"
+}
+```
+
+Código HTTP:
+
+```txt
+401 Unauthorized
+```
+
+---
+
+## Middleware de autenticación
+
+El middleware `auth.middleware.js` se encarga de:
+
+- Verificar si existe el header `Authorization`.
+- Validar que el formato sea `Bearer TOKEN`.
+- Verificar la firma del token JWT.
+- Buscar el usuario en Supabase mediante Prisma.
+- Revisar si el token está en blacklist de Redis.
+- Permitir o denegar el acceso a la ruta privada.
+
+---
+
+## Logout con blacklist en Redis
+
+JWT por sí solo no se elimina del servidor, porque es un token firmado que sigue siendo válido hasta que expire.
+
+Para mejorar la seguridad, se implementó una **blacklist de tokens en Redis**.
+
+Cuando el usuario cierra sesión:
+
+```txt
+POST /auth/logout
+```
+
+la API guarda el token en Redis con un tiempo de vida igual al tiempo restante del token.
+
+Después de eso, si se intenta usar el mismo token, la API responde:
+
+```json
+{
+  "error": true,
+  "mensaje": "Token inválido por cierre de sesión"
+}
+```
+
+---
+
+## Flujo del logout seguro
+
+```txt
+Usuario inicia sesión
+        ↓
+Recibe token JWT
+        ↓
+Usa rutas privadas
+        ↓
+Ejecuta POST /auth/logout
+        ↓
+El token se guarda en Redis Blacklist
+        ↓
+El mismo token ya no puede usarse
+```
+
+---
+
+## Seguridad adicional implementada
+
+| Seguridad | Implementación |
+|---|---|
+| Contraseñas seguras | Uso de `bcryptjs` para hash. |
+| JWT | Tokens firmados para autenticación. |
+| Rutas privadas | Middleware `autenticarToken`. |
+| Logout seguro | Blacklist de tokens en Redis. |
+| Helmet | Headers de seguridad HTTP. |
+| CORS | Control de origen permitido. |
+| Rate Limiting | Límite de solicitudes por IP. |
+| Manejo de errores | Respuestas `401`, `403`, `429` y `500`. |
+
+---
+
+## Variables de entorno agregadas
+
+En el archivo `.env` se agregaron:
+
+```env
+JWT_SECRET=clave_secreta_larga_y_segura
+JWT_EXPIRES_IN=1h
+CORS_ORIGIN=http://localhost:3000
+```
+
+En Render también se configuraron:
+
+```txt
+JWT_SECRET
+JWT_EXPIRES_IN
+CORS_ORIGIN
+```
+
+---
+
+## Swagger con Bearer Token
+
+Swagger fue actualizado para soportar autenticación mediante Bearer Token.
+
+Ruta local:
+
+```txt
+http://localhost:3000/api-docs
+```
+
+Ruta en producción:
+
+```txt
+https://studysync-api-ivi1.onrender.com/api-docs
+```
+
+Desde Swagger se puede:
+
+1. Ejecutar `/auth/login`.
+2. Copiar el token JWT.
+3. Presionar el botón **Authorize**.
+4. Pegar el token.
+5. Probar rutas protegidas como `/api/sesiones`.
+
+---
+
+## Rutas protegidas en Swagger
+
+Las rutas de sesiones aparecen protegidas con Bearer Auth:
+
+| Endpoint | Protección |
+|---|---|
+| `GET /api/sesiones` | JWT requerido |
+| `POST /api/sesiones` | JWT requerido |
+| `PUT /api/sesiones/:id` | JWT requerido |
+| `DELETE /api/sesiones/:id` | JWT requerido |
+| `POST /api/sesiones/:id/llenar` | JWT requerido |
+| `DELETE /api/sesiones` | JWT requerido |
+
+---
+
+## Pruebas realizadas
+
+### 1. Registro de usuario
+
+```txt
+POST /auth/register
+```
+
+Resultado esperado:
+
+```txt
+Usuario creado en Supabase con contraseña hasheada.
+```
+
+---
+
+### 2. Login
+
+```txt
+POST /auth/login
+```
+
+Resultado esperado:
+
+```txt
+La API devuelve un token JWT válido.
+```
+
+---
+
+### 3. Ruta privada sin token
+
+```txt
+GET /api/sesiones
+```
+
+Resultado esperado:
+
+```txt
+401 Unauthorized
+```
+
+---
+
+### 4. Ruta privada con token
+
+```txt
+GET /api/sesiones
+Authorization: Bearer TOKEN
+```
+
+Resultado esperado:
+
+```txt
+200 OK
+```
+
+---
+
+### 5. Logout
+
+```txt
+POST /auth/logout
+Authorization: Bearer TOKEN
+```
+
+Resultado esperado:
+
+```txt
+Token agregado a blacklist en Redis.
+```
+
+---
+
+### 6. Uso de token después del logout
+
+```txt
+GET /api/sesiones
+Authorization: Bearer TOKEN_INVALIDADO
+```
+
+Resultado esperado:
+
+```txt
+401 Unauthorized
+Token inválido por cierre de sesión.
+```
+
+---
+
+## Pruebas automatizadas con JWT
+
+Se actualizaron las pruebas automatizadas con **Jest** y **Supertest** para validar la autenticación JWT.
+
+Las pruebas ahora verifican:
+
+| Prueba | Descripción |
+|---|---|
+| `GET /` | Verifica que la API esté activa. |
+| `POST /auth/register` | Registra un usuario de prueba. |
+| `POST /auth/login` | Inicia sesión y obtiene token JWT. |
+| `GET /api/sesiones` sin token | Verifica que devuelva `401`. |
+| `GET /auth/me` con token | Verifica usuario autenticado. |
+| `GET /api/sesiones` con token | Verifica acceso autorizado. |
+| `POST /api/sesiones` con token | Crea sesión protegida. |
+| `PUT /api/sesiones/:id` con token | Actualiza sesión protegida. |
+| `POST /api/sesiones/:id/llenar` con token | Marca sesión como llena. |
+| `DELETE /api/sesiones/:id` con token | Elimina sesión protegida. |
+| `POST /auth/logout` | Invalida el token en Redis. |
+| `GET /api/sesiones` con token invalidado | Verifica bloqueo por blacklist. |
+
+Comando:
+
+```bash
+npm test
+```
+
+Resultado esperado:
+
+```txt
+PASS src/test/sesiones.test.js
+```
+
+---
+
+## Despliegue en Render
+
+La API fue desplegada en Render con las variables necesarias:
+
+```txt
+DATABASE_URL
+REDIS_URL
+JWT_SECRET
+JWT_EXPIRES_IN
+CORS_ORIGIN
+```
+
+URL de producción:
+
+```txt
+https://studysync-api-ivi1.onrender.com
+```
+
+Documentación Swagger en producción:
+
+```txt
+https://studysync-api-ivi1.onrender.com/api-docs
+```
+
+---
+
+## Nivel estratégico alcanzado
+
+| Criterio | Implementación realizada |
+|---|---|
+| Autenticación JWT | Registro, login, Bearer Token, middleware JWT, rutas privadas y blacklist de tokens en Redis. |
+| BD en la nube funcional | Usuarios y sesiones almacenados en Supabase PostgreSQL mediante Prisma ORM. |
+| Documentación Swagger | Endpoints de autenticación documentados y rutas privadas protegidas con Bearer Auth. |
+| Seguridad adicional | bcrypt, Helmet, CORS, Rate Limiting, validaciones, manejo de errores y logout seguro. |
+
+---
+
+## Conclusión
+
+La Actividad 04 permitió fortalecer StudySync API agregando autenticación, autorización y seguridad.
+
+El sistema ahora permite registrar usuarios, iniciar sesión, generar tokens JWT, proteger rutas privadas y cerrar sesión de forma segura mediante blacklist en Redis. Además, Swagger permite probar la autenticación desde una interfaz visual, y las pruebas automatizadas validan el flujo completo de autenticación y acceso protegido.
+
+Con esta implementación, StudySync API cuenta con una arquitectura más segura, documentada y preparada para escenarios reales de backend.
