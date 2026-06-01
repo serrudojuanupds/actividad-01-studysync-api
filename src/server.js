@@ -2,6 +2,9 @@ const express = require("express");
 const dotenv = require("dotenv");
 const swaggerUi = require("swagger-ui-express");
 
+const helmet = require("helmet");
+const cors = require("cors");
+
 dotenv.config();
 
 const sesionesRoutes = require("./routes/sesiones.routes");
@@ -17,7 +20,16 @@ const {
 
 const app = express();
 
+app.use(helmet());
+
+app.use(cors({
+  origin: process.env.CORS_ORIGIN || "*",
+  methods: ["GET", "POST", "PUT", "DELETE"],
+  allowedHeaders: ["Content-Type", "Authorization"]
+}));
+
 app.use(express.json());
+
 
 app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(swaggerDocument));
 
@@ -34,6 +46,8 @@ app.use("/api/sesiones", autenticarToken, sesionesRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);
+
+
 
 const PORT = process.env.PORT || 3000;
 
