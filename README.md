@@ -1858,5 +1858,5 @@ https://studysync-api-ivi1.onrender.com/api-docs
 La Actividad 04 permitió fortalecer StudySync API agregando autenticación, autorización y seguridad.
 
 El sistema ahora permite registrar usuarios, iniciar sesión, generar tokens JWT, proteger rutas privadas y cerrar sesión de forma segura mediante blacklist en Redis. Además, Swagger permite probar la autenticación desde una interfaz visual, y las pruebas automatizadas validan el flujo completo de autenticación y acceso protegido.
-
+git
 Con esta implementación, StudySync API cuenta con una arquitectura más segura, documentada y preparada para escenarios reales de backend.

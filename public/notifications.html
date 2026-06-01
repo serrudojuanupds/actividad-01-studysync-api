@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StudySync - Notificaciones en tiempo real</title>
+  <style>
+    body {
+      margin: 0;
+      font-family: Arial, Helvetica, sans-serif;
+      background: #f3f6fb;
+      color: #172033;
+    }
+
+    .container {
+      max-width: 980px;
+      margin: 40px auto;
+      padding: 0 20px;
+    }
+
+    .header {
+      background: #111827;
+      color: white;
+      padding: 24px;
+      border-radius: 16px;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.12);
+    }
+
+    .header h1 {
+      margin: 0 0 8px 0;
+      font-size: 28px;
+    }
+
+    .header p {
+      margin: 0;
+      color: #cbd5e1;
+    }
+
+    .status {
+      margin-top: 18px;
+      display: inline-block;
+      padding: 8px 12px;
+      border-radius: 999px;
+      background: #fee2e2;
+      color: #991b1b;
+      font-weight: bold;
+      font-size: 14px;
+    }
+
+    .status.connected {
+      background: #dcfce7;
+      color: #166534;
+    }
+
+    .panel {
+      margin-top: 24px;
+      background: white;
+      border-radius: 16px;
+      padding: 20px;
+      box-shadow: 0 10px 25px rgba(15, 23, 42, 0.08);
+    }
+
+    .panel h2 {
+      margin-top: 0;
+      font-size: 22px;
+    }
+
+    .empty {
+      padding: 18px;
+      border: 1px dashed #cbd5e1;
+      border-radius: 12px;
+      color: #64748b;
+      text-align: center;
+    }
+
+    .notification {
+      border-left: 5px solid #2563eb;
+      background: #eff6ff;
+      padding: 14px 16px;
+      border-radius: 12px;
+      margin-bottom: 12px;
+      animation: fadeIn 0.25s ease-in-out;
+    }
+
+    .notification strong {
+      display: block;
+      margin-bottom: 4px;
+      color: #1e3a8a;
+    }
+
+    .notification span {
+      display: block;
+      font-size: 13px;
+      color: #475569;
+      margin-top: 6px;
+    }
+
+    .created {
+      border-left-color: #16a34a;
+      background: #f0fdf4;
+    }
+
+    .updated {
+      border-left-color: #d97706;
+      background: #fffbeb;
+    }
+
+    .deleted {
+      border-left-color: #dc2626;
+      background: #fef2f2;
+    }
+
+    .full {
+      border-left-color: #7c3aed;
+      background: #f5f3ff;
+    }
+
+    .cleared {
+      border-left-color: #0f172a;
+      background: #f8fafc;
+    }
+
+    @keyframes fadeIn {
+      from {
+        opacity: 0;
+        transform: translateY(6px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .footer {
+      margin-top: 20px;
+      color: #64748b;
+      font-size: 14px;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <section class="header">
+      <h1>StudySync - Notificaciones en tiempo real</h1>
+      <p>Dashboard conectado con Socket.IO para visualizar eventos generados por la API.</p>
+      <div id="status" class="status">Desconectado</div>
+    </section>
+
+    <section class="panel">
+      <h2>Eventos recibidos</h2>
+      <div id="notifications">
+        <div class="empty">Aún no hay notificaciones. Crea, actualiza o elimina una sesión para ver eventos en vivo.</div>
+      </div>
+    </section>
+
+    <div class="footer">
+      Redis Pub/Sub + Socket.IO + StudySync API
+    </div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const socket = io();
+    const statusElement = document.getElementById("status");
+    const notificationsElement = document.getElementById("notifications");
+
+    const eventTitles = {
+      "connection.success": "Conexión establecida",
+      "study-session.created": "Nueva sesión creada",
+      "study-session.updated": "Sesión actualizada",
+      "study-session.deleted": "Sesión eliminada",
+      "study-session.full": "Sesión llena",
+      "study-session.cleared": "Sesiones vaciadas"
+    };
+
+    const eventClasses = {
+      "study-session.created": "created",
+      "study-session.updated": "updated",
+      "study-session.deleted": "deleted",
+      "study-session.full": "full",
+      "study-session.cleared": "cleared"
+    };
+
+    const buildMessage = (event) => {
+      const payload = event.payload || {};
+
+      if (event.message) {
+        return event.message;
+      }
+
+      if (event.type === "study-session.cleared") {
+        return `Se vaciaron las sesiones. Total eliminadas: ${payload.totalEliminadas || 0}.`;
+      }
+
+      if (payload.titulo) {
+        return `${payload.titulo} - ${payload.materia || "Sin materia"}`;
+      }
+
+      return "Evento recibido desde StudySync API.";
+    };
+
+    const addNotification = (event) => {
+      const empty = document.querySelector(".empty");
+
+      if (empty) {
+        empty.remove();
+      }
+
+      const title = eventTitles[event.type] || event.type || "Evento recibido";
+      const cssClass = eventClasses[event.type] || "";
+
+      const item = document.createElement("div");
+      item.className = `notification ${cssClass}`;
+
+      item.innerHTML = `
+        <strong>${title}</strong>
+        ${buildMessage(event)}
+        <span>${new Date(event.timestamp || Date.now()).toLocaleString()}</span>
+      `;
+
+      notificationsElement.prepend(item);
+    };
+
+    socket.on("connect", () => {
+      statusElement.textContent = "Conectado";
+      statusElement.classList.add("connected");
+    });
+
+    socket.on("disconnect", () => {
+      statusElement.textContent = "Desconectado";
+      statusElement.classList.remove("connected");
+    });
+
+    socket.on("notification", (event) => {
+      addNotification(event);
+    });
+  </script>
+</body>
+</html>

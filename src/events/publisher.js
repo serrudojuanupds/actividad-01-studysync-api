@@ -1,4 +1,5 @@
 const { getRedisPublisher } = require("../config/redis");
+const { emitNotification } = require("../sockets/socket");
 
 const publishEvent = async (channel, event) => {
   try {
@@ -7,6 +8,8 @@ const publishEvent = async (channel, event) => {
     const message = JSON.stringify(event);
 
     await redisPublisher.publish(channel, message);
+
+    emitNotification(event);
 
     console.log(`Evento publicado en el canal: ${channel}`);
   } catch (error) {
