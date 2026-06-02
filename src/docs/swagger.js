@@ -14,6 +14,10 @@ const swaggerDocument = {
     {
       url: "https://studysync-api-ivi1.onrender.com",
       description: "Servidor en producción"
+    },
+     {
+      url: "https://actividad-01-studysync-api.onrender.com",
+      description: "Servidor en producción"
     }
   ],
   tags: [
