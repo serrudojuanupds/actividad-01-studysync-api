@@ -1860,3 +1860,501 @@ La Actividad 04 permitió fortalecer StudySync API agregando autenticación, aut
 El sistema ahora permite registrar usuarios, iniciar sesión, generar tokens JWT, proteger rutas privadas y cerrar sesión de forma segura mediante blacklist en Redis. Además, Swagger permite probar la autenticación desde una interfaz visual, y las pruebas automatizadas validan el flujo completo de autenticación y acceso protegido.
 git
 Con esta implementación, StudySync API cuenta con una arquitectura más segura, documentada y preparada para escenarios reales de backend.
+
+---
+
+# Proyecto Final - StudySync API
+
+## Descripción general
+
+**StudySync API** es un sistema backend distribuido desarrollado para coordinar sesiones de estudio entre estudiantes. El proyecto integra una API REST segura, base de datos en la nube, mensajería en tiempo real, autenticación JWT, documentación Swagger, pruebas automatizadas y despliegue en producción.
+
+El sistema permite registrar usuarios, iniciar sesión, crear sesiones de estudio, consultar sesiones disponibles, unirse a sesiones, controlar cupos y recibir notificaciones en tiempo real mediante Socket.IO.
+
+---
+
+## Problema identificado
+
+Los estudiantes suelen tener dificultades para coordinar sesiones de estudio, organizar horarios, conocer cupos disponibles y recibir avisos cuando una sesión cambia, se llena o se elimina.
+
+Esto genera desorganización, pérdida de tiempo y falta de comunicación entre los participantes.
+
+---
+
+## Solución propuesta
+
+StudySync propone una API distribuida que permite:
+
+- Registrar usuarios.
+- Iniciar sesión de forma segura con JWT.
+- Crear y administrar sesiones de estudio.
+- Permitir que un usuario autenticado se una a una sesión.
+- Descontar cupos automáticamente.
+- Guardar la información en una base de datos en la nube.
+- Notificar eventos en tiempo real con Redis Pub/Sub y Socket.IO.
+- Probar la API desde Swagger.
+- Validar el sistema con pruebas automatizadas.
+
+---
+
+## Tecnologías utilizadas
+
+| Tecnología | Uso |
+|---|---|
+| Node.js | Entorno de ejecución backend. |
+| Express | Framework para construir la API REST. |
+| Supabase PostgreSQL | Base de datos en la nube. |
+| Prisma ORM | Comunicación entre la API y PostgreSQL. |
+| Redis / Upstash | Pub/Sub, caché y blacklist de tokens. |
+| Socket.IO | Notificaciones en tiempo real hacia el navegador. |
+| JWT | Autenticación y autorización. |
+| bcryptjs | Hash seguro de contraseñas. |
+| Swagger / OpenAPI | Documentación interactiva de endpoints. |
+| Helmet | Headers de seguridad HTTP. |
+| CORS | Control de orígenes permitidos. |
+| Express Rate Limit | Protección contra exceso de solicitudes. |
+| Jest + Supertest | Pruebas automatizadas. |
+| Render | Despliegue en producción. |
+| GitHub Actions | Integración continua. |
+
+---
+
+## Arquitectura del sistema
+
+```txt
+Cliente / Swagger / Thunder Client
+        ↓
+API REST StudySync
+Node.js + Express
+        ↓
+Middleware JWT
+        ↓
+Prisma ORM
+        ↓
+Supabase PostgreSQL
+```
+
+Además:
+
+```txt
+API REST StudySync
+        ↓
+Redis Pub/Sub
+        ↓
+Eventos backend
+        ↓
+Socket.IO
+        ↓
+Dashboard /notifications
+```
+
+Y también:
+
+```txt
+API REST StudySync
+        ↓
+Redis Cache
+        ↓
+Lecturas rápidas e invalidación de caché
+```
+
+---
+
+## Componentes principales
+
+| Componente | Descripción |
+|---|---|
+| API REST | Expone endpoints para usuarios y sesiones. |
+| JWT Auth | Protege rutas privadas. |
+| Prisma ORM | Gestiona modelos y consultas a Supabase. |
+| Redis Pub/Sub | Publica eventos cuando ocurren cambios. |
+| Redis Cache | Acelera consultas frecuentes de sesiones. |
+| Redis Blacklist | Invalida tokens después del logout. |
+| Socket.IO | Muestra eventos en tiempo real en el navegador. |
+| Swagger | Permite probar la API desde `/api-docs`. |
+| GitHub Actions | Ejecuta pruebas automáticamente al subir cambios. |
+
+---
+
+## Modelo de datos
+
+### Usuario
+
+```prisma
+model Usuario {
+  id              Int                  @id @default(autoincrement())
+  nombre          String
+  email           String               @unique
+  passwordHash    String
+  sesiones        Sesion[]
+  participaciones SesionParticipante[]
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+
+  @@index([email])
+}
+```
+
+### Sesion
+
+```prisma
+model Sesion {
+  id             Int                  @id @default(autoincrement())
+  titulo         String
+  materia        String
+  fecha          String
+  hora           String
+  lugar          String
+  cupos          Int
+  completada     Boolean              @default(false)
+
+  usuarioId      Int?
+  usuario        Usuario?             @relation(fields: [usuarioId], references: [id])
+  participantes  SesionParticipante[]
+
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+
+  @@index([materia])
+  @@index([fecha])
+  @@index([usuarioId])
+  @@index([completada])
+  @@index([materia, fecha])
+}
+```
+
+### SesionParticipante
+
+```prisma
+model SesionParticipante {
+  id        Int      @id @default(autoincrement())
+  usuarioId Int
+  sesionId  Int
+  createdAt DateTime @default(now())
+
+  usuario   Usuario  @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  sesion    Sesion   @relation(fields: [sesionId], references: [id], onDelete: Cascade)
+
+  @@unique([usuarioId, sesionId])
+  @@index([usuarioId])
+  @@index([sesionId])
+}
+```
+
+---
+
+## Endpoints principales
+
+### Autenticación
+
+| Método | Endpoint | Descripción |
+|---|---|---|
+| POST | `/auth/register` | Registra un usuario. |
+| POST | `/auth/login` | Inicia sesión y devuelve JWT. |
+| GET | `/auth/me` | Devuelve el usuario autenticado. |
+| POST | `/auth/logout` | Invalida el token usando Redis blacklist. |
+
+### Sesiones
+
+| Método | Endpoint | Descripción |
+|---|---|---|
+| GET | `/api/sesiones` | Lista sesiones. |
+| GET | `/api/sesiones/:id` | Obtiene una sesión por ID. |
+| POST | `/api/sesiones` | Crea una sesión. |
+| PUT | `/api/sesiones/:id` | Actualiza una sesión. |
+| DELETE | `/api/sesiones/:id` | Elimina una sesión. |
+| POST | `/api/sesiones/:id/llenar` | Marca una sesión como llena. |
+| POST | `/api/sesiones/:id/unirse` | Permite que un usuario se una a una sesión. |
+| GET | `/api/sesiones/buscar?q=texto` | Busca sesiones por texto. |
+
+---
+
+## Autenticación JWT
+
+El sistema utiliza JWT para proteger rutas privadas.
+
+Flujo:
+
+```txt
+Usuario se registra
+        ↓
+Contraseña se guarda con bcrypt
+        ↓
+Usuario inicia sesión
+        ↓
+API genera token JWT
+        ↓
+Cliente envía Authorization: Bearer TOKEN
+        ↓
+Middleware valida token
+        ↓
+Acceso permitido a rutas privadas
+```
+
+Las rutas `/api/sesiones` requieren token JWT.
+
+---
+
+## Logout seguro con Redis Blacklist
+
+JWT normalmente sigue siendo válido hasta su expiración. Para mejorar la seguridad, StudySync implementa una blacklist de tokens en Redis.
+
+Cuando el usuario ejecuta:
+
+```txt
+POST /auth/logout
+```
+
+el token se guarda en Redis con un TTL igual al tiempo restante del token.
+
+Si el mismo token se vuelve a usar, la API responde:
+
+```json
+{
+  "error": true,
+  "mensaje": "Token inválido por cierre de sesión"
+}
+```
+
+---
+
+## Redis Pub/Sub
+
+Cada acción importante publica un evento en Redis.
+
+| Acción | Evento |
+|---|---|
+| Crear sesión | `study-session.created` |
+| Actualizar sesión | `study-session.updated` |
+| Eliminar sesión | `study-session.deleted` |
+| Marcar sesión llena | `study-session.full` |
+| Vaciar sesiones | `study-session.cleared` |
+| Unirse a sesión | `study-session.joined` |
+
+---
+
+## Redis Cache
+
+Redis también se utiliza como caché para acelerar consultas.
+
+Flujo:
+
+```txt
+GET /api/sesiones
+        ↓
+Buscar en Redis Cache
+        ↓
+Si existe → responder desde Redis
+        ↓
+Si no existe → consultar Supabase
+        ↓
+Guardar resultado en Redis
+```
+
+Cuando se crea, actualiza, elimina, llena o une un usuario a una sesión, el caché se invalida para evitar datos desactualizados.
+
+---
+
+## Socket.IO y notificaciones en tiempo real
+
+Se agregó un dashboard web disponible en:
+
+```txt
+/notifications
+```
+
+Este dashboard recibe eventos en tiempo real mediante Socket.IO.
+
+Ejemplo:
+
+```txt
+Usuario crea una sesión
+        ↓
+API guarda en Supabase
+        ↓
+API publica evento Redis
+        ↓
+Socket.IO emite al navegador
+        ↓
+Dashboard muestra la notificación
+```
+
+La interfaz permite visualizar eventos como:
+
+- Nueva sesión creada.
+- Sesión actualizada.
+- Usuario unido a sesión.
+- Sesión llena.
+- Sesión eliminada.
+
+También incluye modo claro y modo oscuro.
+
+---
+
+## Swagger / OpenAPI
+
+La documentación interactiva se encuentra en:
+
+```txt
+/api-docs
+```
+
+Ejemplo local:
+
+```txt
+http://localhost:3000/api-docs
+```
+
+Ejemplo producción:
+
+```txt
+https://studysync-api-ivi1.onrender.com/api-docs
+```
+
+Swagger permite:
+
+1. Registrar usuario.
+2. Iniciar sesión.
+3. Copiar el token JWT.
+4. Usar el botón **Authorize**.
+5. Probar rutas protegidas.
+
+---
+
+## Seguridad implementada
+
+| Seguridad | Implementación |
+|---|---|
+| Hash de contraseña | bcryptjs |
+| Autenticación | JWT |
+| Rutas privadas | Middleware Bearer Token |
+| Logout seguro | Redis blacklist |
+| Headers seguros | Helmet |
+| Control de origen | CORS |
+| Límite de solicitudes | Express Rate Limit |
+| Variables sensibles | `.env`, GitHub Secrets y Render Environment Variables |
+
+---
+
+## Pruebas automatizadas
+
+Se implementaron pruebas con Jest y Supertest.
+
+Comando:
+
+```bash
+npm test
+```
+
+Las pruebas validan:
+
+- API activa.
+- Registro de usuario.
+- Login con JWT.
+- Ruta privada sin token devuelve 401.
+- Ruta privada con token devuelve 200.
+- Crear sesión.
+- Actualizar sesión.
+- Unirse a sesión.
+- Marcar sesión como llena.
+- Eliminar sesión.
+- Logout.
+- Token invalidado por Redis blacklist.
+
+---
+
+## GitHub Actions
+
+Se configuró integración continua con GitHub Actions.
+
+Archivo:
+
+```txt
+.github/workflows/ci.yml
+```
+
+El workflow ejecuta:
+
+```txt
+npm install
+npx prisma generate
+npm test
+```
+
+Esto permite validar automáticamente el proyecto cada vez que se suben cambios a `main`.
+
+---
+
+## Despliegue en producción
+
+La API está desplegada en Render.
+
+URL principal:
+
+```txt
+https://studysync-api-ivi1.onrender.com
+```
+
+Swagger:
+
+```txt
+https://studysync-api-ivi1.onrender.com/api-docs
+```
+
+Dashboard de notificaciones:
+
+```txt
+https://studysync-api-ivi1.onrender.com/notifications
+```
+
+---
+
+## Variables de entorno necesarias
+
+```env
+PORT=3000
+DATABASE_URL=postgresql://USER:PASSWORD@HOST:5432/postgres
+DIRECT_URL=postgresql://USER:PASSWORD@HOST:5432/postgres
+REDIS_URL=rediss://default:TOKEN@HOST:6379
+JWT_SECRET=clave_secreta_larga
+JWT_EXPIRES_IN=1h
+CORS_ORIGIN=http://localhost:3000
+```
+
+El archivo `.env` no debe subirse a GitHub.
+
+---
+
+## Scripts disponibles
+
+| Comando | Descripción |
+|---|---|
+| `npm run dev` | Ejecuta la API localmente. |
+| `npm start` | Ejecuta la API en producción. |
+| `npm run subscriber` | Ejecuta el subscriber Redis. |
+| `npm run test:redis` | Prueba conexión Redis. |
+| `npm run test:publisher` | Publica evento de prueba. |
+| `npm test` | Ejecuta pruebas automatizadas. |
+
+---
+
+## Evidencias recomendadas para defensa
+
+- Render funcionando.
+- Swagger abierto.
+- Login generando JWT.
+- Ruta privada sin token devolviendo 401.
+- Ruta privada con token devolviendo 200.
+- Supabase mostrando datos.
+- Dashboard `/notifications` recibiendo eventos.
+- GitHub Actions en verde.
+- README actualizado.
+- Pruebas `npm test` pasando.
+
+---
+
+## Conclusión
+
+StudySync API integra los principales componentes trabajados durante la materia: API REST, Redis Pub/Sub, autenticación JWT, base de datos en la nube, Swagger, seguridad, pruebas automatizadas, despliegue en producción y CI básico.
+
+El proyecto demuestra una arquitectura backend distribuida, segura y documentada, capaz de resolver un problema real de coordinación de sesiones de estudio y notificaciones en tiempo real.
