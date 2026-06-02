@@ -558,6 +558,130 @@ const vaciarSesiones = async (req, res) => {
   }
 };
 
+const unirseSesion = async (req, res) => {
+  try {
+    const id = obtenerIdValido(req.params.id);
+
+    if (!id) {
+      return res.status(400).json({
+        error: true,
+        mensaje: "El ID proporcionado no es válido"
+      });
+    }
+
+    const usuarioId = req.usuario.id;
+
+    const resultado = await prisma.$transaction(async (tx) => {
+      const sesion = await tx.sesion.findUnique({
+        where: {
+          id
+        }
+      });
+
+      if (!sesion) {
+        const error = new Error("No se encontró una sesión con el ID proporcionado");
+        error.statusCode = 404;
+        throw error;
+      }
+
+      if (sesion.cupos <= 0) {
+        const error = new Error("La sesión ya no tiene cupos disponibles");
+        error.statusCode = 400;
+        throw error;
+      }
+
+      const participacionExistente = await tx.sesionParticipante.findUnique({
+        where: {
+          usuarioId_sesionId: {
+            usuarioId,
+            sesionId: id
+          }
+        }
+      });
+
+      if (participacionExistente) {
+        const error = new Error("El usuario ya está unido a esta sesión");
+        error.statusCode = 409;
+        throw error;
+      }
+
+      const participacion = await tx.sesionParticipante.create({
+        data: {
+          usuarioId,
+          sesionId: id
+        }
+      });
+
+      const actualizacion = await tx.sesion.updateMany({
+        where: {
+          id,
+          cupos: {
+            gt: 0
+          }
+        },
+        data: {
+          cupos: {
+            decrement: 1
+          }
+        }
+      });
+
+      if (actualizacion.count === 0) {
+        const error = new Error("No hay cupos disponibles para esta sesión");
+        error.statusCode = 400;
+        throw error;
+      }
+
+      const sesionActualizada = await tx.sesion.findUnique({
+        where: {
+          id
+        }
+      });
+
+      return {
+        participacion,
+        sesion: sesionActualizada
+      };
+    });
+
+    await invalidateSesionCache(id);
+
+    const event = {
+      type: CHANNELS.STUDY_SESSION_JOINED,
+      payload: {
+        sesion: resultado.sesion,
+        usuario: req.usuario,
+        participacion: resultado.participacion
+      },
+      timestamp: new Date().toISOString(),
+      version: "1.0"
+    };
+
+    await publishEvent(CHANNELS.STUDY_SESSION_JOINED, event);
+
+    if (resultado.sesion.cupos === 0) {
+      const fullEvent = {
+        type: CHANNELS.STUDY_SESSION_FULL,
+        payload: resultado.sesion,
+        timestamp: new Date().toISOString(),
+        version: "1.0"
+      };
+
+      await publishEvent(CHANNELS.STUDY_SESSION_FULL, fullEvent);
+    }
+
+    res.status(201).json({
+      error: false,
+      mensaje: "Usuario unido a la sesión correctamente",
+      data: resultado
+    });
+  } catch (error) {
+    res.status(error.statusCode || 500).json({
+      error: true,
+      mensaje: error.message || "Error al unirse a la sesión"
+    });
+  }
+};
 
 
 module.exports = {
@@ -568,5 +692,6 @@ module.exports = {
   eliminarSesion,
   buscarSesiones,
   llenarSesion,
-  vaciarSesiones
+  vaciarSesiones,
+  unirseSesion
 };

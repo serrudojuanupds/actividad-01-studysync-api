@@ -5,119 +5,205 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>StudySync - Notificaciones en tiempo real</title>
   <style>
+    :root {
+      --bg: #0f172a;
+      --text: #e5e7eb;
+      --muted: #94a3b8;
+      --card: #1e293b;
+      --card-soft: #111827;
+      --empty: #1e293b;
+      --shadow: rgba(0, 0, 0, 0.28);
+      --footer: #64748b;
+    }
+
+    body.light {
+      --bg: #f3f6fb;
+      --text: #111827;
+      --muted: #475569;
+      --card: #ffffff;
+      --card-soft: #e2e8f0;
+      --empty: #ffffff;
+      --shadow: rgba(15, 23, 42, 0.12);
+      --footer: #475569;
+    }
+
     body {
       margin: 0;
       font-family: Arial, Helvetica, sans-serif;
-      background: #f3f6fb;
-      color: #172033;
+      background: var(--bg);
+      color: var(--text);
+      transition: background 0.25s ease, color 0.25s ease;
     }
 
     .container {
-      max-width: 980px;
-      margin: 40px auto;
-      padding: 0 20px;
+      max-width: 760px;
+      margin: 32px auto;
+      padding: 0 18px;
     }
 
     .header {
-      background: #111827;
-      color: white;
-      padding: 24px;
-      border-radius: 16px;
-      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.12);
+      margin-bottom: 22px;
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      align-items: flex-start;
     }
 
     .header h1 {
-      margin: 0 0 8px 0;
+      margin: 0;
       font-size: 28px;
+      font-weight: 800;
+      color: var(--text);
     }
 
     .header p {
-      margin: 0;
-      color: #cbd5e1;
+      margin: 8px 0 14px 0;
+      color: var(--muted);
+      font-size: 15px;
+    }
+
+    .theme-button {
+      border: 0;
+      cursor: pointer;
+      padding: 10px 14px;
+      border-radius: 999px;
+      background: var(--card);
+      color: var(--text);
+      font-weight: 700;
+      box-shadow: 0 4px 10px var(--shadow);
+      white-space: nowrap;
+    }
+
+    .theme-button:hover {
+      opacity: 0.88;
     }
 
     .status {
-      margin-top: 18px;
       display: inline-block;
-      padding: 8px 12px;
+      padding: 7px 12px;
       border-radius: 999px;
-      background: #fee2e2;
-      color: #991b1b;
-      font-weight: bold;
-      font-size: 14px;
+      background: #7f1d1d;
+      color: #fecaca;
+      font-size: 13px;
+      font-weight: 700;
     }
 
     .status.connected {
-      background: #dcfce7;
-      color: #166534;
+      background: #14532d;
+      color: #bbf7d0;
     }
 
-    .panel {
-      margin-top: 24px;
-      background: white;
-      border-radius: 16px;
-      padding: 20px;
-      box-shadow: 0 10px 25px rgba(15, 23, 42, 0.08);
-    }
-
-    .panel h2 {
-      margin-top: 0;
-      font-size: 22px;
+    .panel-title {
+      margin: 28px 0 14px 0;
+      font-size: 18px;
+      color: var(--text);
+      font-weight: 800;
     }
 
     .empty {
-      padding: 18px;
-      border: 1px dashed #cbd5e1;
-      border-radius: 12px;
-      color: #64748b;
-      text-align: center;
+      background: var(--empty);
+      border-left: 8px solid #64748b;
+      padding: 18px 22px;
+      color: var(--muted);
+      box-shadow: 0 4px 10px var(--shadow);
     }
 
     .notification {
-      border-left: 5px solid #2563eb;
-      background: #eff6ff;
-      padding: 14px 16px;
-      border-radius: 12px;
+      position: relative;
+      background: var(--card);
       margin-bottom: 12px;
+      padding: 16px 22px 16px 24px;
+      box-shadow: 0 4px 10px var(--shadow);
+      border-left: 8px solid #3b82f6;
       animation: fadeIn 0.25s ease-in-out;
     }
 
-    .notification strong {
-      display: block;
-      margin-bottom: 4px;
-      color: #1e3a8a;
+    .notification .label {
+      font-size: 12px;
+      font-weight: 800;
+      margin-bottom: 8px;
+      color: #60a5fa;
     }
 
-    .notification span {
-      display: block;
-      font-size: 13px;
-      color: #475569;
-      margin-top: 6px;
+    .notification .title {
+      font-size: 18px;
+      font-weight: 800;
+      color: var(--text);
+      margin-bottom: 6px;
+    }
+
+    .notification .message {
+      font-size: 14px;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+
+    .notification .date {
+      font-size: 12px;
+      color: var(--muted);
     }
 
     .created {
-      border-left-color: #16a34a;
-      background: #f0fdf4;
+      border-left-color: #22c55e;
+    }
+
+    .created .label {
+      color: #22c55e;
     }
 
     .updated {
-      border-left-color: #d97706;
-      background: #fffbeb;
+      border-left-color: #f59e0b;
+    }
+
+    .updated .label {
+      color: #fbbf24;
     }
 
     .deleted {
-      border-left-color: #dc2626;
-      background: #fef2f2;
+      border-left-color: #ef4444;
+    }
+
+    .deleted .label {
+      color: #f87171;
     }
 
     .full {
-      border-left-color: #7c3aed;
-      background: #f5f3ff;
+      border-left-color: #a855f7;
+    }
+
+    .full .label {
+      color: #c084fc;
     }
 
     .cleared {
-      border-left-color: #0f172a;
-      background: #f8fafc;
+      border-left-color: #14b8a6;
+    }
+
+    .cleared .label {
+      color: #2dd4bf;
+    }
+
+    .joined {
+      border-left-color: #06b6d4;
+    }
+
+    .joined .label {
+      color: #22d3ee;
+    }
+
+    .connection {
+      border-left-color: #84cc16;
+    }
+
+    .connection .label {
+      color: #65a30d;
+    }
+
+    .footer {
+      margin-top: 28px;
+      color: var(--footer);
+      font-size: 13px;
+      text-align: center;
     }
 
     @keyframes fadeIn {
@@ -131,26 +217,42 @@
       }
     }
 
-    .footer {
-      margin-top: 20px;
-      color: #64748b;
-      font-size: 14px;
-      text-align: center;
+    @media (max-width: 640px) {
+      .container {
+        margin: 22px auto;
+      }
+
+      .header {
+        flex-direction: column;
+      }
+
+      .header h1 {
+        font-size: 23px;
+      }
+
+      .notification {
+        padding: 15px 18px;
+      }
     }
   </style>
 </head>
 <body>
   <div class="container">
     <section class="header">
-      <h1>StudySync - Notificaciones en tiempo real</h1>
-      <p>Dashboard conectado con Socket.IO para visualizar eventos generados por la API.</p>
-      <div id="status" class="status">Desconectado</div>
+      <div>
+        <h1>StudySync - Notificaciones</h1>
+        <p>Eventos en tiempo real generados por la API, Redis Pub/Sub y Socket.IO.</p>
+        <div id="status" class="status">Desconectado</div>
+      </div>
+
+      <button id="themeButton" class="theme-button">Modo claro</button>
     </section>
 
-    <section class="panel">
-      <h2>Eventos recibidos</h2>
-      <div id="notifications">
-        <div class="empty">Aún no hay notificaciones. Crea, actualiza o elimina una sesión para ver eventos en vivo.</div>
+    <h2 class="panel-title">Eventos recibidos</h2>
+
+    <section id="notifications">
+      <div class="empty">
+        Aún no hay notificaciones. Crea, actualiza, elimina o únete a una sesión para ver eventos en vivo.
       </div>
     </section>
 
@@ -164,6 +266,25 @@
     const socket = io();
     const statusElement = document.getElementById("status");
     const notificationsElement = document.getElementById("notifications");
+    const themeButton = document.getElementById("themeButton");
+
+    let counter = 0;
+
+    const savedTheme = localStorage.getItem("studysync-theme");
+
+    if (savedTheme === "light") {
+      document.body.classList.add("light");
+      themeButton.textContent = "Modo oscuro";
+    }
+
+    themeButton.addEventListener("click", () => {
+      document.body.classList.toggle("light");
+
+      const isLight = document.body.classList.contains("light");
+
+      localStorage.setItem("studysync-theme", isLight ? "light" : "dark");
+      themeButton.textContent = isLight ? "Modo oscuro" : "Modo claro";
+    });
 
     const eventTitles = {
       "connection.success": "Conexión establecida",
@@ -171,30 +292,64 @@
       "study-session.updated": "Sesión actualizada",
       "study-session.deleted": "Sesión eliminada",
       "study-session.full": "Sesión llena",
-      "study-session.cleared": "Sesiones vaciadas"
+      "study-session.cleared": "Sesiones vaciadas",
+      "study-session.joined": "Usuario unido a sesión"
     };
 
     const eventClasses = {
+      "connection.success": "connection",
       "study-session.created": "created",
       "study-session.updated": "updated",
       "study-session.deleted": "deleted",
       "study-session.full": "full",
-      "study-session.cleared": "cleared"
+      "study-session.cleared": "cleared",
+      "study-session.joined": "joined"
+    };
+
+    const getPayload = (event) => {
+      if (!event.payload) {
+        return {};
+      }
+
+      if (event.payload.sesion) {
+        return event.payload.sesion;
+      }
+
+      return event.payload;
+    };
+
+    const buildTitle = (event) => {
+      const payload = getPayload(event);
+
+      if (payload.titulo) {
+        return payload.titulo;
+      }
+
+      return eventTitles[event.type] || "Evento recibido";
     };
 
     const buildMessage = (event) => {
-      const payload = event.payload || {};
+      const payload = getPayload(event);
 
       if (event.message) {
         return event.message;
       }
 
-      if (event.type === "study-session.cleared") {
-        return `Se vaciaron las sesiones. Total eliminadas: ${payload.totalEliminadas || 0}.`;
+      if (event.type === "study-session.joined") {
+        const usuario = event.payload && event.payload.usuario ? event.payload.usuario : {};
+        return `${usuario.nombre || "Usuario"} se unió a la sesión. Cupos restantes: ${payload.cupos ?? "N/A"}`;
       }
 
-      if (payload.titulo) {
-        return `${payload.titulo} - ${payload.materia || "Sin materia"}`;
+      if (event.type === "study-session.cleared") {
+        return `Se eliminaron ${payload.totalEliminadas || 0} sesiones del sistema.`;
+      }
+
+      if (event.type === "study-session.full") {
+        return `${payload.materia || "Sin materia"} · Sin cupos disponibles`;
+      }
+
+      if (payload.materia) {
+        return `${payload.materia} · ${payload.lugar || "Sin lugar"} · Cupos: ${payload.cupos ?? "N/A"}`;
       }
 
       return "Evento recibido desde StudySync API.";
@@ -207,16 +362,22 @@
         empty.remove();
       }
 
-      const title = eventTitles[event.type] || event.type || "Evento recibido";
+      counter++;
+
       const cssClass = eventClasses[event.type] || "";
+      const title = buildTitle(event);
+      const message = buildMessage(event);
+      const label = eventTitles[event.type] || "Evento";
+      const date = new Date(event.timestamp || Date.now()).toLocaleString();
 
       const item = document.createElement("div");
       item.className = `notification ${cssClass}`;
 
       item.innerHTML = `
-        <strong>${title}</strong>
-        ${buildMessage(event)}
-        <span>${new Date(event.timestamp || Date.now()).toLocaleString()}</span>
+        <div class="label">Evento ${counter} · ${label}</div>
+        <div class="title">${title}</div>
+        <div class="message">${message}</div>
+        <div class="date">${date}</div>
       `;
 
       notificationsElement.prepend(item);

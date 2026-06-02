@@ -7,36 +7,52 @@ datasource db {
 }
 
 model Usuario {
-  id           Int      @id @default(autoincrement())
-  nombre       String
-  email        String   @unique
-  passwordHash String
-  sesiones     Sesion[]
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id              Int                  @id @default(autoincrement())
+  nombre          String
+  email           String               @unique
+  passwordHash    String
+  sesiones        Sesion[]
+  participaciones SesionParticipante[]
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
 
   @@index([email])
 }
 
 model Sesion {
-  id         Int      @id @default(autoincrement())
-  titulo     String
-  materia    String
-  fecha      String
-  hora       String
-  lugar      String
-  cupos      Int
-  completada Boolean  @default(false)
+  id             Int                  @id @default(autoincrement())
+  titulo         String
+  materia        String
+  fecha          String
+  hora           String
+  lugar          String
+  cupos          Int
+  completada     Boolean              @default(false)
 
-  usuarioId  Int?
-  usuario    Usuario? @relation(fields: [usuarioId], references: [id])
+  usuarioId      Int?
+  usuario        Usuario?             @relation(fields: [usuarioId], references: [id])
+  participantes  SesionParticipante[]
 
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
 
   @@index([materia])
   @@index([fecha])
   @@index([usuarioId])
   @@index([completada])
   @@index([materia, fecha])
+}
+
+model SesionParticipante {
+  id        Int      @id @default(autoincrement())
+  usuarioId Int
+  sesionId  Int
+  createdAt DateTime @default(now())
+
+  usuario   Usuario  @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  sesion    Sesion   @relation(fields: [sesionId], references: [id], onDelete: Cascade)
+
+  @@unique([usuarioId, sesionId])
+  @@index([usuarioId])
+  @@index([sesionId])
 }
