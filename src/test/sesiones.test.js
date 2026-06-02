@@ -146,6 +146,20 @@ describe("StudySync API - Pruebas de integración con JWT", () => {
     expect(response.body.data.cupos).toBe(10);
   });
 
+  test("POST /api/sesiones/:id/unirse con token debe unir al usuario y descontar un cupo", async () => {
+  const response = await request(app)
+    .post(`/api/sesiones/${createdId}/unirse`)
+    .set("Authorization", `Bearer ${token}`);
+
+  expect(response.statusCode).toBe(201);
+  expect(response.body.error).toBe(false);
+  expect(response.body.mensaje).toBe("Usuario unido a la sesión correctamente");
+  expect(response.body.data).toHaveProperty("participacion");
+  expect(response.body.data).toHaveProperty("sesion");
+  expect(response.body.data.sesion.cupos).toBe(9);
+  });
+
+
   test("POST /api/sesiones/:id/llenar con token debe marcar la sesión como llena", async () => {
     const response = await request(app)
       .post(`/api/sesiones/${createdId}/llenar`)
