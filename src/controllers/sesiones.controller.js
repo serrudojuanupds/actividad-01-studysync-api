@@ -213,7 +213,7 @@ const crearSesion = async (req, res) => {
         lugar,
         cupos: Number(cupos),
         completada: Boolean(completada),
-        usuarioId: usuarioId ? Number(usuarioId) : null
+        usuarioId: req.usuario?.id || null
       }
     });
 
@@ -309,7 +309,7 @@ const actualizarSesion = async (req, res) => {
         lugar,
         cupos: Number(cupos),
         completada: Boolean(completada),
-        usuarioId: usuarioId ? Number(usuarioId) : null
+        usuarioId: req.usuario?.id || null
       }
     });
 
