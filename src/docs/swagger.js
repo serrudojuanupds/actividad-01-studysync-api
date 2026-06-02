@@ -567,6 +567,81 @@ const swaggerDocument = {
           }
         }
       }
+    },
+    
+    "/api/sesiones/{id}/unirse": {
+      post: {
+        tags: ["Sesiones"],
+        summary: "Unirse a una sesión",
+        description:
+          "Permite que un usuario autenticado se una a una sesión de estudio. La API registra la participación, descuenta un cupo, invalida el caché Redis y publica el evento study-session.joined. Si los cupos llegan a 0, también publica el evento study-session.full.",
+        security: [
+          {
+            bearerAuth: []
+          }
+        ],
+        parameters: [
+          {
+            name: "id",
+            in: "path",
+            required: true,
+            description: "ID de la sesión",
+            schema: {
+              type: "integer"
+            },
+            example: 1
+          }
+        ],
+        responses: {
+          201: {
+            description: "Usuario unido a la sesión correctamente",
+            content: {
+              "application/json": {
+                example: {
+                  error: false,
+                  mensaje: "Usuario unido a la sesión correctamente",
+                  data: {
+                    participacion: {
+                      id: 1,
+                      usuarioId: 2,
+                      sesionId: 5,
+                      createdAt: "2026-06-01T18:00:00.000Z"
+                    },
+                    sesion: {
+                      id: 5,
+                      titulo: "Repaso para examen",
+                      materia: "Programacion IV",
+                      fecha: "2026-06-01",
+                      hora: "18:00",
+                      lugar: "Biblioteca UPDS",
+                      cupos: 4,
+                      completada: false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          400: {
+            description: "ID inválido o sesión sin cupos disponibles"
+          },
+          401: {
+            description: "Token requerido"
+          },
+          404: {
+            description: "No se encontró una sesión con el ID proporcionado"
+          },
+          409: {
+            description: "El usuario ya está unido a esta sesión"
+          },
+          429: {
+            description: "Demasiadas solicitudes"
+          },
+          500: {
+            description: "Error interno del servidor"
+          }
+        }
+      }
     }
   },
 
